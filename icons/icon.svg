@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2563eb"/>
+      <stop offset="100%" stop-color="#1d4ed8"/>
+    </linearGradient>
+    <linearGradient id="ribbon" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+  </defs>
+  <!-- Browser tab window silhouette -->
+  <rect x="6" y="10" width="52" height="44" rx="10" fill="url(#bg)"/>
+  <!-- Inner tab bar strip -->
+  <path d="M12 22 h40 v22 a4 4 0 0 1 -4 4 h-32 a4 4 0 0 1 -4 -4 z" fill="#ffffff" fill-opacity="0.18"/>
+  <!-- Active tab shape -->
+  <path d="M12 22 c0 -4 2 -6 6 -6 h14 c4 0 6 2 6 6 z" fill="#ffffff" fill-opacity="0.92"/>
+  <!-- Bookmark ribbon -->
+  <path d="M38 12 h12 a2 2 0 0 1 2 2 v28 l-8 -5.5 l-8 5.5 v-28 a2 2 0 0 1 2 -2 z" fill="url(#ribbon)" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Subtle content lines -->
+  <rect x="17" y="29" width="14" height="3.5" rx="1.75" fill="#ffffff" fill-opacity="0.9"/>
+  <rect x="17" y="36.5" width="22" height="3.5" rx="1.75" fill="#ffffff" fill-opacity="0.65"/>
+</svg>

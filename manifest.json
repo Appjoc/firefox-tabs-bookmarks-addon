@@ -1,0 +1,53 @@
+{
+  "manifest_version": 3,
+  "name": "Tab Bookmarks",
+  "version": "1.0.1",
+  "description": "Remember important open tabs across multiple Firefox windows and jump straight back to them from the toolbar icon, or search all open tabs instantly.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "tab-bookmarks-djocenet@addons.mozilla.org",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
+    }
+  },
+  "permissions": [
+    "tabs",
+    "storage",
+    "contextMenus"
+  ],
+  "icons": {
+    "48": "icons/icon-48.png",
+    "96": "icons/icon-96.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "Tab Bookmarks",
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  },
+  "background": {
+    "scripts": [
+      "lib/tab_store.js",
+      "background.js"
+    ]
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+B"
+      },
+      "description": "Open Tab Bookmarks menu"
+    },
+    "toggle-remember-tab": {
+      "suggested_key": {
+        "default": "Alt+Shift+M"
+      },
+      "description": "Remember or forget the current tab"
+    }
+  }
+}
