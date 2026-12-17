@@ -21,8 +21,9 @@ A lightweight Firefox extension to remember specific open tabs across multiple w
 - **Custom Nicknames & Reordering**:
   - Click `✎` on any entry to give a tab a short custom label (without changing the page itself).
   - Drag and drop rows to reorder your list.
-- **Survives Restarts**:
-  - Automatically refreshes titles/URLs as tabs navigate or move between windows, and relinks remembered tabs by URL after a Firefox session restore.
+- **Survives Restarts & Multi-Account Containers**:
+  - Automatically refreshes titles/URLs as tabs navigate or move between windows, and relinks remembered tabs by URL and container after a Firefox session restore.
+  - Remembers each tab's Firefox Multi-Account Container (`cookieStoreId`), displays a colored container badge in the list (and lets you filter by container name), and reopens closed container tabs in the same container.
   - Closed tabs stay marked as **Closed · Reopen** so clicking them reopens the tab (or enable **Auto-remove entry when tab closes** in settings).
 
 ## Installing in Firefox (Temporary Add-on)

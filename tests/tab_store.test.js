@@ -183,6 +183,66 @@ describe("TabStore", () => {
     assert.equal(labels.get(20).isCurrent, true);
   });
 
+  it("preserves cookieStoreId for containers and relinks matching container on restore", () => {
+    const workTab = {
+      id: 30,
+      windowId: 1,
+      cookieStoreId: "firefox-container-1",
+      url: "https://mail.example.com",
+      title: "Work Mail"
+    };
+    const personalTab = {
+      id: 31,
+      windowId: 1,
+      cookieStoreId: "firefox-container-2",
+      url: "https://mail.example.com",
+      title: "Personal Mail"
+    };
+
+    let entries = TabStore.rememberTab([], workTab, 100).entries;
+    entries = TabStore.rememberTab(entries, personalTab, 200).entries;
+    assert.equal(entries[0].cookieStoreId, "firefox-container-1");
+    assert.equal(entries[1].cookieStoreId, "firefox-container-2");
+
+    // Simulate closing workTab: cookieStoreId must be preserved
+    entries = TabStore.handleTabRemoved(entries, 30, { autoRemoveClosed: false });
+    assert.equal(entries[0].tabId, null);
+    assert.equal(entries[0].cookieStoreId, "firefox-container-1");
+
+    // Simulate restore with swapped tab order: relink must match container, not just URL
+    const restoredTabs = [
+      {
+        id: 200,
+        windowId: 2,
+        cookieStoreId: "firefox-container-2",
+        url: "https://mail.example.com",
+        title: "Personal Mail"
+      },
+      {
+        id: 201,
+        windowId: 2,
+        cookieStoreId: "firefox-container-1",
+        url: "https://mail.example.com",
+        title: "Work Mail"
+      }
+    ];
+    const reconciled = TabStore.reconcileWithOpenTabs(entries, restoredTabs);
+    assert.equal(reconciled.entries[0].tabId, 201);
+    assert.equal(reconciled.entries[0].cookieStoreId, "firefox-container-1");
+    assert.equal(reconciled.entries[1].tabId, 200);
+    assert.equal(reconciled.entries[1].cookieStoreId, "firefox-container-2");
+
+    const containersById = new Map([
+      ["firefox-container-1", { cookieStoreId: "firefox-container-1", name: "Work" }],
+      ["firefox-container-2", { cookieStoreId: "firefox-container-2", name: "Personal" }]
+    ]);
+    const filteredEntries = TabStore.filterEntries(reconciled.entries, "work", containersById);
+    assert.deepEqual(filteredEntries.map((e) => e.tabId), [201]);
+
+    const filteredOpen = TabStore.filterOpenTabs(restoredTabs, "personal", null, containersById);
+    assert.deepEqual(filteredOpen.map((t) => t.id), [200]);
+  });
+
   it("has valid manifest.json referencing existing files", () => {
     const rootDir = path.resolve(__dirname, "..");
     const manifest = JSON.parse(
@@ -190,6 +250,10 @@ describe("TabStore", () => {
     );
     assert.equal(manifest.manifest_version, 3);
     assert.ok(manifest.browser_specific_settings.gecko.id);
+    assert.equal(manifest.browser_specific_settings.gecko.strict_min_version, "140.0");
+    assert.equal(manifest.browser_specific_settings.gecko_android.strict_min_version, "142.0");
+    assert.ok(manifest.permissions.includes("contextualIdentities"));
+    assert.ok(manifest.permissions.includes("cookies"));
     assert.deepEqual(
       manifest.browser_specific_settings.gecko.data_collection_permissions.required,
       ["none"]

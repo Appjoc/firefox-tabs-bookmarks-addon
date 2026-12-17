@@ -5,6 +5,8 @@
     STORAGE_KEYS,
     DEFAULT_SETTINGS,
     normalizeSettings,
+    isContainerCookieStoreId,
+    normalizeCookieStoreId,
     findEntryByTabId,
     rememberTab,
     toggleRememberTab,
@@ -157,6 +159,33 @@
     }
   }
 
+  async function queryContainers() {
+    if (!browser.contextualIdentities || typeof browser.contextualIdentities.query !== "function") {
+      return [];
+    }
+    try {
+      const list = await browser.contextualIdentities.query({});
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
+  }
+
+  async function resolveReopenCookieStoreId(cookieStoreId) {
+    if (!isContainerCookieStoreId(cookieStoreId)) {
+      return null;
+    }
+    if (!browser.contextualIdentities || typeof browser.contextualIdentities.get !== "function") {
+      return null;
+    }
+    try {
+      const identity = await browser.contextualIdentities.get(cookieStoreId);
+      return identity ? identity.cookieStoreId : null;
+    } catch {
+      return null;
+    }
+  }
+
   async function focusOrReopenEntry(entryId) {
     return enqueue(async () => {
       const { entries, openTabs } = await reconcileAndLoad();
@@ -178,16 +207,23 @@
       }
 
       try {
-        const createdTab = await browser.tabs.create({
+        const createProps = {
           url: entry.url,
           active: true
-        });
+        };
+        const targetCookieStoreId = await resolveReopenCookieStoreId(entry.cookieStoreId);
+        if (targetCookieStoreId) {
+          createProps.cookieStoreId = targetCookieStoreId;
+        }
+
+        const createdTab = await browser.tabs.create(createProps);
         const nextEntries = entries.map((e) =>
           e.id === entry.id
             ? {
                 ...e,
                 tabId: createdTab.id,
                 windowId: createdTab.windowId,
+                cookieStoreId: normalizeCookieStoreId(createdTab.cookieStoreId),
                 title: createdTab.title || e.title
               }
             : e
@@ -338,17 +374,19 @@
     switch (message.type) {
       case "get-state":
         return enqueue(async () => {
-          const [{ entries, settings, openTabs }, activeTab, currentWindow] =
+          const [{ entries, settings, openTabs }, activeTab, currentWindow, containers] =
             await Promise.all([
               reconcileAndLoad(),
               getActiveTabInLastFocusedWindow(),
-              browser.windows.getLastFocused().catch(() => null)
+              browser.windows.getLastFocused().catch(() => null),
+              queryContainers()
             ]);
           await updateBadge(entries);
           return {
             entries,
             settings,
             openTabs,
+            containers,
             activeTab,
             currentWindowId: currentWindow ? currentWindow.id : null
           };

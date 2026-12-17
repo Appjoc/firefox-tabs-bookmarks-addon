@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 from html.parser import HTMLParser
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
 import shutil
@@ -13,7 +14,7 @@ import subprocess
 import sys
 import zipfile
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(os.path.abspath(__file__)).parent.parent
 DIST_DIR = ROOT / "dist"
 RUNTIME_DIRS = ("icons", "lib", "popup")
 RUNTIME_FILES = ("manifest.json", "background.js")
@@ -94,7 +95,7 @@ def validate_manifest() -> dict:
         referenced.extend(bg["scripts"])
 
     for rel in referenced:
-        target = (ROOT / rel).resolve()
+        target = Path(os.path.abspath(ROOT / rel))
         if not target.is_file():
             raise SystemExit(f"ERROR: manifest references missing file '{rel}'.")
 
@@ -106,7 +107,7 @@ def validate_manifest() -> dict:
         for ref in parser.refs:
             if "://" in ref or ref.startswith("data:"):
                 continue
-            resolved = (popup_path.parent / ref).resolve()
+            resolved = Path(os.path.abspath(popup_path.parent / ref))
             if not resolved.is_file():
                 raise SystemExit(
                     f"ERROR: {popup_rel} references missing local asset '{ref}'."
@@ -150,7 +151,13 @@ def run_tests() -> None:
 
     print("Running unit tests...")
     proc = subprocess.run(
-        [node, "--preserve-symlinks", "--preserve-symlinks-main", "--test", str(test_file)],
+        [
+            node,
+            "--preserve-symlinks",
+            "--preserve-symlinks-main",
+            "--test",
+            str(test_file.relative_to(ROOT)),
+        ],
         cwd=ROOT,
         check=False,
     )
@@ -164,6 +171,8 @@ def build_archives(manifest: dict, files: list[tuple[Path, PurePosixPath]]) -> t
     zip_path = DIST_DIR / f"{base_name}.zip"
     xpi_path = DIST_DIR / f"{base_name}.xpi"
 
+    if zip_path.exists():
+        zip_path.unlink()
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         for src, arcname in files:
             zf.write(src, arcname.as_posix())
@@ -179,7 +188,9 @@ def build_archives(manifest: dict, files: list[tuple[Path, PurePosixPath]]) -> t
         if any("\\" in n for n in names):
             raise SystemExit("ERROR: archive contains Windows backslash separators.")
 
-    shutil.copyfile(zip_path, xpi_path)
+    if xpi_path.exists():
+        xpi_path.unlink()
+    xpi_path.write_bytes(zip_path.read_bytes())
     return zip_path, xpi_path
 
 

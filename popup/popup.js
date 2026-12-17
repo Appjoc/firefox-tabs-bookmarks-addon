@@ -15,6 +15,7 @@
     settings: { ...TabStore.DEFAULT_SETTINGS },
     openTabs: [],
     openTabsById: new Map(),
+    containersById: new Map(),
     windowLabels: new Map(),
     activeTab: null,
     currentWindowId: null,
@@ -84,6 +85,15 @@
       }
     }
 
+    state.containersById = new Map();
+    if (Array.isArray(bgState.containers)) {
+      for (const container of bgState.containers) {
+        if (container && container.cookieStoreId) {
+          state.containersById.set(container.cookieStoreId, container);
+        }
+      }
+    }
+
     state.windowLabels = TabStore.buildWindowLabels(
       state.openTabs,
       state.currentWindowId
@@ -146,19 +156,38 @@
     applyFavicon(els.currentTabFavicon, tab.favIconUrl);
     els.currentTabTitle.textContent = tab.title || tab.url || "Untitled tab";
 
+    const container = getContainerInfo(tab.cookieStoreId);
+    const containerSuffix = container ? ` · ${container.name}` : "";
     const existing = TabStore.findEntryByTabId(state.entries, tab.id);
     if (existing) {
       els.currentTabSubtitle.textContent = existing.customTitle
-        ? `Remembered as "${existing.customTitle}"`
-        : "Already remembered";
+        ? `Remembered as "${existing.customTitle}"${containerSuffix}`
+        : `Already remembered${containerSuffix}`;
       els.toggleCurrentBtn.textContent = "Forget tab";
       els.toggleCurrentBtn.classList.add("is-remembered");
     } else {
-      els.currentTabSubtitle.textContent =
-        TabStore.formatDisplayUrl(tab.url) || "Current active tab";
+      const displayUrl = TabStore.formatDisplayUrl(tab.url) || "Current active tab";
+      els.currentTabSubtitle.textContent = `${displayUrl}${containerSuffix}`;
       els.toggleCurrentBtn.textContent = "+ Remember";
       els.toggleCurrentBtn.classList.remove("is-remembered");
     }
+  }
+
+  function getContainerInfo(cookieStoreId) {
+    if (!TabStore.isContainerCookieStoreId(cookieStoreId)) {
+      return null;
+    }
+    const found = state.containersById.get(cookieStoreId);
+    if (found) {
+      return {
+        name: found.name || "Container",
+        colorCode: found.colorCode || ""
+      };
+    }
+    return {
+      name: "Container",
+      colorCode: ""
+    };
   }
 
   function getBadgeInfo(isLive, isCurrentTab, windowId) {
@@ -184,6 +213,7 @@
     faviconUrl,
     titleContent,
     badge,
+    containerInfo,
     isClosed,
     isCurrentTab,
     isAudible,
@@ -226,6 +256,26 @@
     badgeEl.className = `badge ${badge.cls}`;
     badgeEl.textContent = badge.text;
     meta.appendChild(badgeEl);
+
+    if (containerInfo) {
+      const containerEl = document.createElement("span");
+      containerEl.className = "badge badge-container";
+      containerEl.title = `Container: ${containerInfo.name}`;
+
+      const dotEl = document.createElement("span");
+      dotEl.className = "container-dot";
+      if (containerInfo.colorCode) {
+        dotEl.style.backgroundColor = containerInfo.colorCode;
+      }
+
+      const nameEl = document.createElement("span");
+      nameEl.className = "container-label";
+      nameEl.textContent = containerInfo.name;
+
+      containerEl.appendChild(dotEl);
+      containerEl.appendChild(nameEl);
+      meta.appendChild(containerEl);
+    }
 
     if (isAudible) {
       const audio = document.createElement("span");
@@ -364,11 +414,14 @@
       }
     });
 
+    const cookieStoreId =
+      (liveTab && liveTab.cookieStoreId) || entry.cookieStoreId || "";
     const row = createBaseRow({
       rowKey,
       faviconUrl: favIconUrl,
       titleContent,
       badge: getBadgeInfo(isLive, isCurrentTab, liveTab ? liveTab.windowId : null),
+      containerInfo: getContainerInfo(cookieStoreId),
       isClosed: !isLive,
       isCurrentTab,
       isAudible: Boolean(liveTab && liveTab.audible),
@@ -477,6 +530,7 @@
       faviconUrl: tab.favIconUrl,
       titleContent: titleSpan,
       badge: getBadgeInfo(true, isCurrentTab, tab.windowId),
+      containerInfo: getContainerInfo(tab.cookieStoreId),
       isClosed: false,
       isCurrentTab,
       isAudible: Boolean(tab.audible),
@@ -534,7 +588,11 @@
     const sectionsToRender = [];
 
     if (state.viewMode === "remembered") {
-      const filteredEntries = TabStore.filterEntries(state.entries, state.query);
+      const filteredEntries = TabStore.filterEntries(
+        state.entries,
+        state.query,
+        state.containersById
+      );
       const entrySections = groupItemsByWindow(filteredEntries, (entry) => {
         const liveTab =
           typeof entry.tabId === "number" ? state.openTabsById.get(entry.tabId) : null;
@@ -559,7 +617,12 @@
             .filter((id) => typeof id === "number")
         );
         const matchingOpenTabs = TabStore.sortOpenTabsForDisplay(
-          TabStore.filterOpenTabs(state.openTabs, state.query, rememberedLiveIds),
+          TabStore.filterOpenTabs(
+            state.openTabs,
+            state.query,
+            rememberedLiveIds,
+            state.containersById
+          ),
           state.currentWindowId,
           state.windowLabels
         );
@@ -574,7 +637,12 @@
       }
     } else {
       const matchingTabs = TabStore.sortOpenTabsForDisplay(
-        TabStore.filterOpenTabs(state.openTabs, state.query),
+        TabStore.filterOpenTabs(
+          state.openTabs,
+          state.query,
+          null,
+          state.containersById
+        ),
         state.currentWindowId,
         state.windowLabels
       );
