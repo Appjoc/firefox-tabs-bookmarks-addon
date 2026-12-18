@@ -16,13 +16,18 @@
     handleTabRemoved,
     reconcileWithOpenTabs,
     renameEntry,
+    setEntryTags,
     clearClosedEntries,
     moveEntry,
-    reorderEntry
+    reorderEntry,
+    formatContextMenuTitle
   } = TabStore;
 
   const MENU_TAB_ID = "tab-bookmark-toggle-tab";
   const MENU_PAGE_ID = "tab-bookmark-toggle-page";
+  const MENU_GOTO_PARENT_ID = "tab-bookmark-goto-parent";
+  const MENU_GOTO_ITEM_PREFIX = "tab-bookmark-goto:";
+  const MAX_MENU_ITEMS = 40;
 
   // Serialize storage reads/writes so rapid tab events cannot race.
   let opQueue = Promise.resolve();
@@ -46,6 +51,7 @@
 
   async function saveEntries(entries) {
     await browser.storage.local.set({ [STORAGE_KEYS.ENTRIES]: entries });
+    syncContextMenus(entries);
   }
 
   async function saveSettings(settings) {
@@ -93,33 +99,84 @@
     }
   }
 
-  async function setupContextMenus() {
-    if (!browser.contextMenus) return;
-    try {
-      await browser.contextMenus.removeAll();
+  let menuQueue = Promise.resolve();
+  let lastMenuSignature = null;
+
+  function getMenuSignature(entries) {
+    const slice = entries.slice(0, MAX_MENU_ITEMS).map((e) => [
+      e.id,
+      e.tabId === null ? 0 : 1,
+      e.customTitle || "",
+      e.title || "",
+      e.url || ""
+    ]);
+    return JSON.stringify(slice) + ":" + entries.length;
+  }
+
+  function createMenuItems(entries, contexts) {
+    if (contexts.includes("tab")) {
       browser.contextMenus.create({
         id: MENU_TAB_ID,
         title: "Remember Tab",
         contexts: ["tab"]
       });
+    }
+    browser.contextMenus.create({
+      id: MENU_PAGE_ID,
+      title: "Remember This Tab",
+      contexts: ["page"]
+    });
+    browser.contextMenus.create({
+      id: MENU_GOTO_PARENT_ID,
+      title: "Go to tab",
+      contexts,
+      enabled: entries.length > 0
+    });
+
+    const visibleEntries = entries.slice(0, MAX_MENU_ITEMS);
+    for (const entry of visibleEntries) {
       browser.contextMenus.create({
-        id: MENU_PAGE_ID,
-        title: "Remember This Tab",
-        contexts: ["page"]
+        id: MENU_GOTO_ITEM_PREFIX + entry.id,
+        parentId: MENU_GOTO_PARENT_ID,
+        title: formatContextMenuTitle(entry),
+        contexts
       });
-    } catch {
-      // Fallback if "tab" context is unavailable on a given platform.
+    }
+
+    if (entries.length > MAX_MENU_ITEMS) {
+      browser.contextMenus.create({
+        id: "tab-bookmark-goto-more",
+        parentId: MENU_GOTO_PARENT_ID,
+        title: `… and ${entries.length - MAX_MENU_ITEMS} more (open popup)`,
+        contexts,
+        enabled: false
+      });
+    }
+  }
+
+  function syncContextMenus(entriesOverride, force = false) {
+    if (!browser.contextMenus) return Promise.resolve();
+    const nextOp = menuQueue.then(async () => {
+      const entries = entriesOverride || (await loadState()).entries;
+      const sig = getMenuSignature(entries);
+      if (!force && sig === lastMenuSignature) return;
+      lastMenuSignature = sig;
+
       try {
         await browser.contextMenus.removeAll();
-        browser.contextMenus.create({
-          id: MENU_PAGE_ID,
-          title: "Remember This Tab",
-          contexts: ["page"]
-        });
+        createMenuItems(entries, ["tab", "page"]);
       } catch {
-        // Ignore
+        // Fallback if "tab" context is unavailable on a given platform.
+        try {
+          await browser.contextMenus.removeAll();
+          createMenuItems(entries, ["page"]);
+        } catch {
+          // Ignore
+        }
       }
-    }
+    });
+    menuQueue = nextOp.catch(() => {});
+    return nextOp;
   }
 
   async function reconcileAndLoad() {
@@ -260,17 +317,17 @@
   // Register listeners synchronously at top level for MV3 event page reliability.
 
   browser.runtime.onInstalled.addListener(() => {
-    setupContextMenus();
     enqueue(async () => {
       const { entries } = await reconcileAndLoad();
+      await syncContextMenus(entries, true);
       await updateBadge(entries);
     });
   });
 
   browser.runtime.onStartup.addListener(() => {
-    setupContextMenus();
     enqueue(async () => {
       const { entries } = await reconcileAndLoad();
+      await syncContextMenus(entries, true);
       await updateBadge(entries);
     });
   });
@@ -304,6 +361,14 @@
     }
 
     browser.contextMenus.onClicked.addListener(async (info, tab) => {
+      if (
+        typeof info.menuItemId === "string" &&
+        info.menuItemId.startsWith(MENU_GOTO_ITEM_PREFIX)
+      ) {
+        const entryId = info.menuItemId.slice(MENU_GOTO_ITEM_PREFIX.length);
+        await focusOrReopenEntry(entryId);
+        return;
+      }
       if (info.menuItemId !== MENU_TAB_ID && info.menuItemId !== MENU_PAGE_ID) return;
       const targetTab = tab || (await getActiveTabInLastFocusedWindow());
       await toggleTab(targetTab);
@@ -430,6 +495,16 @@
           return { ok: true, entries: nextEntries };
         });
 
+      case "set-entry-tags":
+        return enqueue(async () => {
+          const { entries } = await loadState();
+          const nextEntries = setEntryTags(entries, message.entryId, message.tags);
+          if (nextEntries !== entries) {
+            await saveEntries(nextEntries);
+          }
+          return { ok: true, entries: nextEntries };
+        });
+
       case "move-entry":
         return enqueue(async () => {
           const { entries } = await loadState();
@@ -479,6 +554,6 @@
   });
 
   // Initial setup when event page wakes.
-  setupContextMenus();
+  syncContextMenus(null, true);
   updateBadge();
 })();

@@ -267,7 +267,7 @@ Fill-RoundedRect $g $calloutBg ($winX + 44) ($pageY + 516) 640 66 10
 Draw-RoundedRect $g $calloutBorder ($winX + 44) ($pageY + 516) 640 66 10
 $accentTextBrush = New-Object System.Drawing.SolidBrush (New-Color 30 64 175)
 $g.DrawString("Bookmarks for your live Firefox tabs", $fBodyBold, $accentTextBrush, $winX + 66, $pageY + 528)
-$g.DrawString("Keep a shortlist of important tabs across multiple windows, or search all open tabs.", $fSmall, $mutedText, $winX + 66, $pageY + 551)
+$g.DrawString("Group by tags, preserve Multi-Account Containers, and jump across windows.", $fSmall, $mutedText, $winX + 66, $pageY + 551)
 $calloutBg.Dispose()
 $calloutBorder.Dispose()
 
@@ -311,7 +311,7 @@ $pillBg = New-Object System.Drawing.SolidBrush (New-Color 248 250 252)
 $pillBorder = New-Object System.Drawing.Pen (New-Color 226 232 240), 1
 Fill-RoundedRect $g $pillBg ($popX + 186) ($curY + 13) 104 22 11
 Draw-RoundedRect $g $pillBorder ($popX + 186) ($curY + 13) 104 22 11
-$g.DrawString("4 tabs · 2 wins", $fTiny, $mutedText, [System.Drawing.RectangleF]::new($popX + 186, $curY + 13, 104, 22), $sfCenter)
+$g.DrawString("5 tabs · 2 wins", $fTiny, $mutedText, [System.Drawing.RectangleF]::new($popX + 186, $curY + 13, 104, 22), $sfCenter)
 $pillBg.Dispose()
 $pillBorder.Dispose()
 
@@ -369,20 +369,54 @@ Draw-RoundedRect $g $tabActiveBorder ($popX + 14) ($curY + 7) 218 30 7
 $tabActiveBg.Dispose()
 $tabActiveBorder.Dispose()
 
-$g.DrawString("Remembered (4)", $fSmallBold, $darkText, [System.Drawing.RectangleF]::new($popX + 14, $curY + 7, 218, 30), $sfCenter)
+$g.DrawString("Remembered (5)", $fSmallBold, $darkText, [System.Drawing.RectangleF]::new($popX + 14, $curY + 7, 218, 30), $sfCenter)
 $g.DrawString("All open tabs (18)", $fSmallBold, $mutedText, [System.Drawing.RectangleF]::new($popX + 242, $curY + 7, 218, 30), $sfCenter)
 
 $curY += 44
 $g.DrawLine($linePen, $popX, $curY, $popX + $popW, $curY)
 
-# Remembered Tab Rows (4 rows x 74px + 1 extra hint/group)
+# Tag Filter Bar (h = 36)
+$tagBarBg = New-Object System.Drawing.SolidBrush (New-Color 255 255 255)
+$g.FillRectangle($tagBarBg, $popX, $curY, $popW, 36)
+$tagBarBg.Dispose()
+
+$tagFilters = @(
+    @{ Text = "All (5)"; Active = $true },
+    @{ Text = "#Work (3)"; Active = $false },
+    @{ Text = "#Dev (2)"; Active = $false },
+    @{ Text = "#Ops (1)"; Active = $false }
+)
+$tfX = $popX + 14
+foreach ($tf in $tagFilters) {
+    $tfSize = $g.MeasureString($tf.Text, $fTiny)
+    $tfW = [Math]::Ceiling($tfSize.Width) + 14
+    $tfBgColor = if ($tf.Active) { New-Color 219 234 254 } else { New-Color 248 250 252 }
+    $tfBorderColor = if ($tf.Active) { New-Color 37 99 235 } else { New-Color 226 232 240 }
+    $tfFgColor = if ($tf.Active) { New-Color 30 64 175 } else { New-Color 100 116 139 }
+    $tfBg = New-Object System.Drawing.SolidBrush $tfBgColor
+    $tfBorder = New-Object System.Drawing.Pen $tfBorderColor, 1
+    $tfFg = New-Object System.Drawing.SolidBrush $tfFgColor
+    Fill-RoundedRect $g $tfBg $tfX ($curY + 7) $tfW 22 11
+    Draw-RoundedRect $g $tfBorder $tfX ($curY + 7) $tfW 22 11
+    $g.DrawString($tf.Text, $fTiny, $tfFg, [System.Drawing.RectangleF]::new($tfX, $curY + 7, $tfW, 22), $sfCenter)
+    $tfBg.Dispose(); $tfBorder.Dispose(); $tfFg.Dispose()
+    $tfX += $tfW + 6
+}
+
+$curY += 36
+$g.DrawLine($linePen, $popX, $curY, $popX + $popW, $curY)
+
+# Remembered Tab Rows (5 rows x 62px)
 $rows = @(
     @{
         Title = "Prod Metrics — Grafana"
-        Url = "grafana.internal/d/prod-latency"
+        Url = "grafana.internal/d/prod"
         Badge = "This window"
         BadgeBg = (New-Color 204 251 241)
         BadgeFg = (New-Color 15 118 110)
+        Container = "Work"
+        ContainerColor = (New-Color 55 173 255)
+        Tags = @("Ops")
         FavBg = (New-Color 249 115 22)
         FavChar = "G"
         Selected = $true
@@ -394,6 +428,9 @@ $rows = @(
         Badge = "Window 2"
         BadgeBg = (New-Color 241 245 249)
         BadgeFg = (New-Color 71 85 105)
+        Container = "Work"
+        ContainerColor = (New-Color 55 173 255)
+        Tags = @("Work", "Dev")
         FavBg = (New-Color 30 41 59)
         FavChar = "P"
         Selected = $false
@@ -401,10 +438,13 @@ $rows = @(
     },
     @{
         Title = "Engineering Standup Call"
-        Url = "meet.company.internal/eng-sync"
+        Url = "meet.company.internal/sync"
         Badge = "Window 2"
         BadgeBg = (New-Color 241 245 249)
         BadgeFg = (New-Color 71 85 105)
+        Container = $null
+        ContainerColor = $null
+        Tags = @("Work")
         FavBg = (New-Color 16 185 129)
         FavChar = "M"
         Selected = $false
@@ -416,6 +456,9 @@ $rows = @(
         Badge = "This window"
         BadgeBg = (New-Color 204 251 241)
         BadgeFg = (New-Color 15 118 110)
+        Container = "Personal"
+        ContainerColor = (New-Color 81 205 0)
+        Tags = @("Dev")
         FavBg = (New-Color 99 102 241)
         FavChar = "D"
         Selected = $false
@@ -423,10 +466,13 @@ $rows = @(
     },
     @{
         Title = "Q4 Incident Runbook"
-        Url = "notion.so/acme/incident-runbook"
+        Url = "notion.so/acme/runbook"
         Badge = "Closed · Reopen"
         BadgeBg = (New-Color 254 243 199)
         BadgeFg = (New-Color 146 64 14)
+        Container = "Work"
+        ContainerColor = (New-Color 55 173 255)
+        Tags = @("Work")
         FavBg = (New-Color 100 116 139)
         FavChar = "N"
         Selected = $false
@@ -435,7 +481,7 @@ $rows = @(
     }
 )
 
-$rowH = 68
+$rowH = 62
 foreach ($r in $rows) {
     if ($r.Selected) {
         $selBg = New-Object System.Drawing.SolidBrush (New-Color 239 246 255)
@@ -451,55 +497,98 @@ foreach ($r in $rows) {
 
     # Favicon badge
     $fBrush = New-Object System.Drawing.SolidBrush $r.FavBg
-    Fill-RoundedRect $g $fBrush ($popX + 16) ($curY + 23) 22 22 5
+    Fill-RoundedRect $g $fBrush ($popX + 16) ($curY + 20) 22 22 5
     $fBrush.Dispose()
-    $g.DrawString($r.FavChar, $fSmallBold, $whiteBrush, [System.Drawing.RectangleF]::new($popX + 16, $curY + 23, 22, 22), $sfCenter)
+    $g.DrawString($r.FavChar, $fSmallBold, $whiteBrush, [System.Drawing.RectangleF]::new($popX + 16, $curY + 20, 22, 22), $sfCenter)
 
     # Title
     $tBrush = New-Object System.Drawing.SolidBrush (New-Color 15 23 42 $alpha)
     $tFont = if ($r.Selected) { $fBodyBold } else { $fBody }
-    $g.DrawString($r.Title, $tFont, $tBrush, [System.Drawing.RectangleF]::new($popX + 48, $curY + 12, $popW - 120, 22), $sfClip)
+    $titleRightPad = if ($r.Selected) { 132 } else { 70 }
+    $g.DrawString($r.Title, $tFont, $tBrush, [System.Drawing.RectangleF]::new($popX + 48, $curY + 9, $popW - $titleRightPad, 22), $sfClip)
     $tBrush.Dispose()
 
     # Window badge pill
     $bSize = $g.MeasureString($r.Badge, $fTiny)
     $bW = [Math]::Ceiling($bSize.Width) + 12
     $bBrush = New-Object System.Drawing.SolidBrush $r.BadgeBg
-    Fill-RoundedRect $g $bBrush ($popX + 48) ($curY + 38) $bW 20 5
+    Fill-RoundedRect $g $bBrush ($popX + 48) ($curY + 34) $bW 20 5
     $bBrush.Dispose()
 
     $bfBrush = New-Object System.Drawing.SolidBrush $r.BadgeFg
-    $g.DrawString($r.Badge, $fTiny, $bfBrush, [System.Drawing.RectangleF]::new($popX + 48, $curY + 38, $bW, 20), $sfCenter)
+    $g.DrawString($r.Badge, $fTiny, $bfBrush, [System.Drawing.RectangleF]::new($popX + 48, $curY + 34, $bW, 20), $sfCenter)
     $bfBrush.Dispose()
 
-    $metaX = $popX + 48 + $bW + 8
+    $metaX = $popX + 48 + $bW + 6
+
+    # Multi-Account Container pill
+    if ($r.Container) {
+        $cSize = $g.MeasureString($r.Container, $fTiny)
+        $cW = [Math]::Ceiling($cSize.Width) + 20
+        $cBg = New-Object System.Drawing.SolidBrush (New-Color 248 250 252)
+        $cBorder = New-Object System.Drawing.Pen (New-Color 226 232 240), 1
+        Fill-RoundedRect $g $cBg $metaX ($curY + 34) $cW 20 5
+        Draw-RoundedRect $g $cBorder $metaX ($curY + 34) $cW 20 5
+        $cBg.Dispose(); $cBorder.Dispose()
+
+        $dotBrush = New-Object System.Drawing.SolidBrush $r.ContainerColor
+        $g.FillEllipse($dotBrush, $metaX + 6, $curY + 40, 8, 8)
+        $dotBrush.Dispose()
+
+        $cTextBrush = New-Object System.Drawing.SolidBrush (New-Color 15 23 42 $alpha)
+        $g.DrawString($r.Container, $fTiny, $cTextBrush, [System.Drawing.RectangleF]::new($metaX + 14, $curY + 34, $cW - 16, 20), $sfCenter)
+        $cTextBrush.Dispose()
+
+        $metaX += $cW + 6
+    }
+
+    # Tag pills
+    if ($r.Tags) {
+        foreach ($tag in $r.Tags) {
+            $tagLabel = "#$tag"
+            $tgSize = $g.MeasureString($tagLabel, $fTiny)
+            $tgW = [Math]::Ceiling($tgSize.Width) + 10
+            $tgBg = New-Object System.Drawing.SolidBrush (New-Color 248 250 252)
+            $tgBorder = New-Object System.Drawing.Pen (New-Color 226 232 240), 1
+            $tgFg = New-Object System.Drawing.SolidBrush (New-Color 30 64 175)
+            Fill-RoundedRect $g $tgBg $metaX ($curY + 34) $tgW 20 5
+            Draw-RoundedRect $g $tgBorder $metaX ($curY + 34) $tgW 20 5
+            $g.DrawString($tagLabel, $fTiny, $tgFg, [System.Drawing.RectangleF]::new($metaX, $curY + 34, $tgW, 20), $sfCenter)
+            $tgBg.Dispose(); $tgBorder.Dispose(); $tgFg.Dispose()
+            $metaX += $tgW + 5
+        }
+    }
+
     if ($r.Audible) {
         # Drawn speaker icon
         $spkBrush = New-Object System.Drawing.SolidBrush (New-Color 37 99 235)
         $spkPts = [System.Drawing.PointF[]]@(
-            [System.Drawing.PointF]::new($metaX, $curY + 45),
-            [System.Drawing.PointF]::new($metaX + 4, $curY + 45),
-            [System.Drawing.PointF]::new($metaX + 8, $curY + 42),
-            [System.Drawing.PointF]::new($metaX + 8, $curY + 54),
-            [System.Drawing.PointF]::new($metaX + 4, $curY + 51),
-            [System.Drawing.PointF]::new($metaX, $curY + 51)
+            [System.Drawing.PointF]::new($metaX, $curY + 41),
+            [System.Drawing.PointF]::new($metaX + 4, $curY + 41),
+            [System.Drawing.PointF]::new($metaX + 8, $curY + 38),
+            [System.Drawing.PointF]::new($metaX + 8, $curY + 50),
+            [System.Drawing.PointF]::new($metaX + 4, $curY + 47),
+            [System.Drawing.PointF]::new($metaX, $curY + 47)
         )
         $g.FillPolygon($spkBrush, $spkPts)
         $spkBrush.Dispose()
         $wavePen = New-Object System.Drawing.Pen (New-Color 37 99 235), 1.3
-        $g.DrawArc($wavePen, $metaX + 7, $curY + 44.5, 5, 7, -60, 120)
-        $g.DrawArc($wavePen, $metaX + 9, $curY + 42.5, 6, 11, -60, 120)
+        $g.DrawArc($wavePen, $metaX + 7, $curY + 40.5, 5, 7, -60, 120)
+        $g.DrawArc($wavePen, $metaX + 9, $curY + 38.5, 6, 11, -60, 120)
         $wavePen.Dispose()
         $metaX += 20
     }
 
-    $uBrush = New-Object System.Drawing.SolidBrush (New-Color 100 116 139 $alpha)
-    $g.DrawString($r.Url, $fSmall, $uBrush, [System.Drawing.RectangleF]::new($metaX, $curY + 38, $popX + $popW - $metaX - 64, 20), $sfClip)
-    $uBrush.Dispose()
+    $maxUrlW = $popX + $popW - $metaX - 16
+    if ($maxUrlW -gt 48) {
+        $uBrush = New-Object System.Drawing.SolidBrush (New-Color 100 116 139 $alpha)
+        $g.DrawString($r.Url, $fSmall, $uBrush, [System.Drawing.RectangleF]::new($metaX, $curY + 34, $maxUrlW, 20), $sfClip)
+        $uBrush.Dispose()
+    }
 
     if ($r.Selected) {
         # Hover action icons on selected row
-        $g.DrawString("✎   ×", $fBody, $mutedText, $popX + $popW - 56, $curY + 22)
+        $g.DrawString("#   ✎   ×", $fBody, $mutedText, $popX + $popW - 78, $curY + 12)
     }
 
     $curY += $rowH

@@ -243,6 +243,74 @@ describe("TabStore", () => {
     assert.deepEqual(filteredOpen.map((t) => t.id), [200]);
   });
 
+  it("sets, normalizes, collects, and filters entry tags and migrates groupBy setting", () => {
+    const tabA = { id: 40, windowId: 1, url: "https://a.example.com", title: "Alpha" };
+    const tabB = { id: 41, windowId: 1, url: "https://b.example.com", title: "Beta" };
+
+    let entries = TabStore.rememberTab([], tabA, 100).entries;
+    entries = TabStore.rememberTab(entries, tabB, 200).entries;
+
+    entries = TabStore.setEntryTags(entries, entries[0].id, " #Work, pr , work, ");
+    assert.deepEqual(entries[0].tags, ["Work", "pr"]);
+
+    // Preserve tags across metadata updates
+    entries = TabStore.updateTrackedTab(entries, {
+      id: 40,
+      windowId: 1,
+      url: "https://a.example.com/2",
+      title: "Alpha 2"
+    });
+    assert.deepEqual(entries[0].tags, ["Work", "pr"]);
+
+    const allTags = TabStore.collectAllTags(entries);
+    assert.deepEqual(allTags, [
+      { name: "pr", count: 1 },
+      { name: "Work", count: 1 }
+    ]);
+
+    assert.deepEqual(
+      TabStore.filterEntries(entries, "", null, "work").map((e) => e.tabId),
+      [40]
+    );
+    assert.deepEqual(
+      TabStore.filterEntries(entries, "", null, "__untagged__").map((e) => e.tabId),
+      [41]
+    );
+    assert.deepEqual(
+      TabStore.filterEntries(entries, "#pr", null, null).map((e) => e.tabId),
+      [40]
+    );
+
+    assert.equal(TabStore.normalizeSettings({ groupByWindow: true }).groupBy, "window");
+    assert.equal(TabStore.normalizeSettings({ groupBy: "tag" }).groupBy, "tag");
+    assert.equal(TabStore.normalizeSettings({}).groupBy, "none");
+  });
+
+  it("formats context menu titles with closed prefix, truncation, and escaped ampersands", () => {
+    assert.equal(
+      TabStore.formatContextMenuTitle({
+        tabId: 1,
+        title: "R&D Docs",
+        customTitle: ""
+      }),
+      "R&&D Docs"
+    );
+    assert.equal(
+      TabStore.formatContextMenuTitle({
+        tabId: null,
+        title: "Original",
+        customTitle: "Q&A Board"
+      }),
+      "[Closed] Q&&A Board"
+    );
+    const longTitle = TabStore.formatContextMenuTitle(
+      { tabId: 2, title: "A".repeat(80), customTitle: "" },
+      20
+    );
+    assert.equal(longTitle.length, 20);
+    assert.ok(longTitle.endsWith("…"));
+  });
+
   it("has valid manifest.json referencing existing files", () => {
     const rootDir = path.resolve(__dirname, "..");
     const manifest = JSON.parse(

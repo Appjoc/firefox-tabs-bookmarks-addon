@@ -5,10 +5,10 @@ A lightweight Firefox extension to remember specific open tabs across multiple w
 ## Features
 
 - **Toolbar Quick Menu**: Click the **Tab Bookmarks** toolbar icon (or press `Alt+Shift+B`) to see your remembered tabs and jump directly to any of them—even across different Firefox windows.
-- **One-Click Remember / Forget**:
+- **One-Click Remember / Forget & Context Submenu**:
   - Click **+ Remember** in the popup for the active tab.
-  - Right-click any tab in the Firefox tab bar → **Remember Tab** / **Forget Tab**.
-  - Right-click inside any page → **Remember This Tab** / **Forget This Tab**.
+  - Right-click any tab in the Firefox tab bar → **Remember Tab** / **Forget Tab**, or use **Go to tab ▸** to jump straight to any remembered tab.
+  - Right-click inside any page → **Remember This Tab** / **Forget This Tab**, or **Go to tab ▸**.
   - Press `Alt+Shift+M` to toggle remembering the current tab.
 - **Multi-Window Aware**:
   - Clearly labels tabs as **Current**, **This window**, or **Window 2 / 3 / …**.
@@ -18,9 +18,10 @@ A lightweight Firefox extension to remember specific open tabs across multiple w
   - Start typing immediately when the popup opens to search both your **remembered tabs** and **all other open tabs** across every Firefox window.
   - Switch to the **All open tabs** view to browse, filter, jump to, or remember (`+`) any currently open tab.
   - Use `↑` / `↓` to select and `Enter` to switch straight to that tab.
-- **Custom Nicknames & Reordering**:
+- **Tags, Nicknames & Grouping**:
+  - Click `#` on any remembered tab to assign tags (with quick-toggle chips for existing tags), click tag pills to filter a subset of tabs, or switch **Group tabs** in settings to **By tag** or **By window**.
   - Click `✎` on any entry to give a tab a short custom label (without changing the page itself).
-  - Drag and drop rows to reorder your list.
+  - Drag and drop rows to reorder your list in custom order mode.
 - **Survives Restarts & Multi-Account Containers**:
   - Automatically refreshes titles/URLs as tabs navigate or move between windows, and relinks remembered tabs by URL and container after a Firefox session restore.
   - Remembers each tab's Firefox Multi-Account Container (`cookieStoreId`), displays a colored container badge in the list (and lets you filter by container name), and reopens closed container tabs in the same container.

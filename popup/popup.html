@@ -29,9 +29,13 @@
     </header>
 
     <section id="settingsPanel" class="settings-panel" hidden>
-      <label class="setting-row">
-        <input id="optGroupByWindow" type="checkbox">
-        <span>Group tabs by window</span>
+      <label class="setting-row setting-row-select">
+        <span>Group tabs</span>
+        <select id="optGroupBy" class="setting-select">
+          <option value="none">Custom order</option>
+          <option value="window">By window</option>
+          <option value="tag">By tag</option>
+        </select>
       </label>
       <label class="setting-row">
         <input id="optAutoRemoveClosed" type="checkbox">
@@ -94,6 +98,8 @@
         All open tabs (0)
       </button>
     </div>
+
+    <div id="tagFilterBar" class="tag-filter-bar" hidden></div>
 
     <div id="noticeBanner" class="notice-banner" role="alert" hidden></div>
 

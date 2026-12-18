@@ -151,6 +151,25 @@ body {
   user-select: none;
 }
 
+.setting-row-select {
+  justify-content: space-between;
+}
+
+.setting-select {
+  padding: 3px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+  font-family: inherit;
+}
+
+.setting-select:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+
 .settings-actions {
   display: flex;
   justify-content: flex-end;
@@ -337,6 +356,93 @@ body {
 .view-tab:focus-visible {
   outline: none;
   box-shadow: var(--shadow-focus);
+}
+
+.tag-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 6px 12px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.tag-filter-bar[hidden] {
+  display: none;
+}
+
+.tag-pill {
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  cursor: pointer;
+  line-height: 15px;
+}
+
+.tag-pill:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.tag-pill.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.badge-tag {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  color: var(--accent-text);
+  cursor: pointer;
+  max-width: 96px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.badge-tag:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.tag-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+
+.tag-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tag-suggest-chip {
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.tag-suggest-chip:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.tag-suggest-chip.is-used {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-text);
 }
 
 .row-btn.is-remember-star {

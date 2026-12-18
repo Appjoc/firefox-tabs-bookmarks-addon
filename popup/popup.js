@@ -21,8 +21,10 @@
     currentWindowId: null,
     viewMode: "remembered", // "remembered" | "all"
     query: "",
+    activeTagFilter: null, // null | "__untagged__" | string
     selectedKey: null,
     editingEntryId: null,
+    tagEditingEntryId: null,
     visibleItems: [],
     dragSourceId: null
   };
@@ -31,7 +33,7 @@
     summaryPill: document.getElementById("summaryPill"),
     settingsToggleBtn: document.getElementById("settingsToggleBtn"),
     settingsPanel: document.getElementById("settingsPanel"),
-    optGroupByWindow: document.getElementById("optGroupByWindow"),
+    optGroupBy: document.getElementById("optGroupBy"),
     optAutoRemoveClosed: document.getElementById("optAutoRemoveClosed"),
     clearClosedBtn: document.getElementById("clearClosedBtn"),
     currentTabFavicon: document.getElementById("currentTabFavicon"),
@@ -42,6 +44,7 @@
     clearSearchBtn: document.getElementById("clearSearchBtn"),
     modeRememberedBtn: document.getElementById("modeRememberedBtn"),
     modeAllTabsBtn: document.getElementById("modeAllTabsBtn"),
+    tagFilterBar: document.getElementById("tagFilterBar"),
     noticeBanner: document.getElementById("noticeBanner"),
     tabListContainer: document.getElementById("tabListContainer")
   };
@@ -136,10 +139,64 @@
       ? "Search remembered & open tabs…"
       : "Search all open tabs…";
 
-    els.optGroupByWindow.checked = state.settings.groupByWindow;
+    els.optGroupBy.value = state.settings.groupBy;
     els.optAutoRemoveClosed.checked = state.settings.autoRemoveClosed;
     els.clearClosedBtn.textContent = `Clear closed tabs (${closedCount})`;
     els.clearClosedBtn.disabled = closedCount === 0;
+  }
+
+  function renderTagFilterBar() {
+    const allTags = TabStore.collectAllTags(state.entries);
+    if (state.viewMode !== "remembered" || allTags.length === 0) {
+      if (state.viewMode === "remembered" && allTags.length === 0) {
+        state.activeTagFilter = null;
+      }
+      els.tagFilterBar.hidden = true;
+      els.tagFilterBar.textContent = "";
+      return;
+    }
+
+    if (
+      state.activeTagFilter &&
+      state.activeTagFilter !== "__untagged__" &&
+      !allTags.some((t) => t.name.toLowerCase() === state.activeTagFilter.toLowerCase())
+    ) {
+      state.activeTagFilter = null;
+    }
+
+    const untaggedCount = state.entries.filter(
+      (e) => !Array.isArray(e.tags) || e.tags.length === 0
+    ).length;
+
+    els.tagFilterBar.hidden = false;
+    els.tagFilterBar.textContent = "";
+
+    const makePill = (label, filterValue) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "tag-pill";
+      const isActive =
+        filterValue === null
+          ? state.activeTagFilter === null
+          : state.activeTagFilter !== null &&
+            state.activeTagFilter.toLowerCase() === filterValue.toLowerCase();
+      if (isActive) btn.classList.add("is-active");
+      btn.textContent = label;
+      btn.addEventListener("click", () => {
+        state.activeTagFilter = isActive && filterValue !== null ? null : filterValue;
+        render();
+        els.searchInput.focus();
+      });
+      return btn;
+    };
+
+    els.tagFilterBar.appendChild(makePill(`All (${state.entries.length})`, null));
+    for (const t of allTags) {
+      els.tagFilterBar.appendChild(makePill(`#${t.name} (${t.count})`, t.name));
+    }
+    if (untaggedCount > 0) {
+      els.tagFilterBar.appendChild(makePill(`Untagged (${untaggedCount})`, "__untagged__"));
+    }
   }
 
   function renderCurrentTabBar() {
@@ -214,6 +271,7 @@
     titleContent,
     badge,
     containerInfo,
+    tags,
     isClosed,
     isCurrentTab,
     isAudible,
@@ -277,6 +335,26 @@
       meta.appendChild(containerEl);
     }
 
+    if (Array.isArray(tags) && tags.length > 0) {
+      for (const tag of tags) {
+        const tagBtn = document.createElement("button");
+        tagBtn.type = "button";
+        tagBtn.className = "badge badge-tag";
+        tagBtn.title = `Filter by #${tag}`;
+        tagBtn.textContent = `#${tag}`;
+        tagBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          state.activeTagFilter =
+            state.activeTagFilter &&
+            state.activeTagFilter.toLowerCase() === tag.toLowerCase()
+              ? null
+              : tag;
+          render();
+        });
+        meta.appendChild(tagBtn);
+      }
+    }
+
     if (isAudible) {
       const audio = document.createElement("span");
       audio.className = "badge-audio";
@@ -307,7 +385,7 @@
     return row;
   }
 
-  function createEntryRow(entry, canDrag) {
+  function createEntryRow(entry, canDrag, rowKeyOverride) {
     const liveTab =
       typeof entry.tabId === "number" ? state.openTabsById.get(entry.tabId) : null;
     const isLive = Boolean(liveTab);
@@ -319,7 +397,7 @@
     const originalTitle = (liveTab && liveTab.title) || entry.title || "";
     const url = (liveTab && liveTab.url) || entry.url || "";
     const favIconUrl = (liveTab && liveTab.favIconUrl) || entry.favIconUrl || "";
-    const rowKey = `entry:${entry.id}`;
+    const rowKey = rowKeyOverride || `entry:${entry.id}`;
 
     let titleContent;
     if (state.editingEntryId === entry.id) {
@@ -375,6 +453,102 @@
         input.focus();
         input.select();
       });
+    } else if (state.tagEditingEntryId === entry.id) {
+      const wrapper = document.createElement("div");
+      wrapper.className = "tag-editor";
+
+      const input = document.createElement("input");
+      input.type = "text";
+      input.className = "rename-input";
+      input.value = Array.isArray(entry.tags) ? entry.tags.join(", ") : "";
+      input.placeholder = "Tags, comma-separated (e.g. Work, PR)";
+
+      let handled = false;
+      const commit = async () => {
+        if (handled) return;
+        handled = true;
+        state.tagEditingEntryId = null;
+        const res = await browser.runtime.sendMessage({
+          type: "set-entry-tags",
+          entryId: entry.id,
+          tags: input.value
+        });
+        if (res && Array.isArray(res.entries)) {
+          state.entries = res.entries;
+        }
+        render();
+        els.searchInput.focus();
+      };
+
+      const cancel = () => {
+        if (handled) return;
+        handled = true;
+        state.tagEditingEntryId = null;
+        render();
+        els.searchInput.focus();
+      };
+
+      input.addEventListener("click", (e) => e.stopPropagation());
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          e.stopPropagation();
+          commit();
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          cancel();
+        }
+      });
+      input.addEventListener("blur", commit);
+
+      wrapper.appendChild(input);
+
+      const existingTags = TabStore.collectAllTags(state.entries);
+      if (existingTags.length > 0) {
+        const suggestRow = document.createElement("div");
+        suggestRow.className = "tag-suggestions";
+
+        const refreshChips = () => {
+          const currentTags = TabStore.normalizeTags(input.value);
+          const currentLower = new Set(currentTags.map((t) => t.toLowerCase()));
+          suggestRow.textContent = "";
+          for (const t of existingTags) {
+            const chip = document.createElement("button");
+            chip.type = "button";
+            chip.className = "tag-suggest-chip";
+            const isUsed = currentLower.has(t.name.toLowerCase());
+            if (isUsed) chip.classList.add("is-used");
+            chip.textContent = `#${t.name}`;
+            chip.addEventListener("mousedown", (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              const latest = TabStore.normalizeTags(input.value);
+              const idx = latest.findIndex(
+                (item) => item.toLowerCase() === t.name.toLowerCase()
+              );
+              if (idx !== -1) {
+                latest.splice(idx, 1);
+              } else {
+                latest.push(t.name);
+              }
+              input.value = latest.join(", ");
+              refreshChips();
+            });
+            suggestRow.appendChild(chip);
+          }
+        };
+
+        input.addEventListener("input", refreshChips);
+        refreshChips();
+        wrapper.appendChild(suggestRow);
+      }
+
+      titleContent = wrapper;
+      requestAnimationFrame(() => {
+        input.focus();
+        input.select();
+      });
     } else {
       const titleSpan = document.createElement("span");
       titleSpan.className = "tab-title";
@@ -386,6 +560,18 @@
       titleContent = titleSpan;
     }
 
+    const tagBtn = document.createElement("button");
+    tagBtn.type = "button";
+    tagBtn.className = "row-btn";
+    tagBtn.title = "Edit tags";
+    tagBtn.textContent = "#";
+    tagBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      state.editingEntryId = null;
+      state.tagEditingEntryId = entry.id;
+      render();
+    });
+
     const renameBtn = document.createElement("button");
     renameBtn.type = "button";
     renameBtn.className = "row-btn";
@@ -393,6 +579,7 @@
     renameBtn.textContent = "✎";
     renameBtn.addEventListener("click", (e) => {
       e.stopPropagation();
+      state.tagEditingEntryId = null;
       state.editingEntryId = entry.id;
       render();
     });
@@ -422,18 +609,21 @@
       titleContent,
       badge: getBadgeInfo(isLive, isCurrentTab, liveTab ? liveTab.windowId : null),
       containerInfo: getContainerInfo(cookieStoreId),
+      tags: Array.isArray(entry.tags) ? entry.tags : [],
       isClosed: !isLive,
       isCurrentTab,
       isAudible: Boolean(liveTab && liveTab.audible),
       url,
-      actionButtons: [renameBtn, removeBtn],
+      actionButtons: [tagBtn, renameBtn, removeBtn],
       onClick: () => {
-        if (state.editingEntryId === entry.id) return;
+        if (state.editingEntryId === entry.id || state.tagEditingEntryId === entry.id) {
+          return;
+        }
         focusEntry(entry.id);
       }
     });
 
-    if (canDrag && state.editingEntryId !== entry.id) {
+    if (canDrag && state.editingEntryId !== entry.id && state.tagEditingEntryId !== entry.id) {
       row.draggable = true;
       row.addEventListener("dragstart", (e) => {
         state.dragSourceId = entry.id;
@@ -541,7 +731,7 @@
   }
 
   function groupItemsByWindow(items, getWindowId) {
-    if (!state.settings.groupByWindow) {
+    if (state.settings.groupBy !== "window") {
       return [{ label: null, items }];
     }
 
@@ -583,6 +773,41 @@
     return sections;
   }
 
+  function groupEntriesByTag(entries) {
+    const groups = new Map();
+    const untagged = [];
+
+    for (const entry of entries) {
+      const tags = Array.isArray(entry.tags) ? entry.tags : [];
+      if (tags.length === 0) {
+        untagged.push(entry);
+        continue;
+      }
+      for (const tag of tags) {
+        if (
+          state.activeTagFilter &&
+          state.activeTagFilter !== "__untagged__" &&
+          tag.toLowerCase() !== state.activeTagFilter.toLowerCase()
+        ) {
+          continue;
+        }
+        const key = tag.toLowerCase();
+        if (!groups.has(key)) {
+          groups.set(key, { label: `#${tag}`, items: [] });
+        }
+        groups.get(key).items.push(entry);
+      }
+    }
+
+    const sections = Array.from(groups.values()).sort((a, b) =>
+      a.label.localeCompare(b.label, undefined, { sensitivity: "base" })
+    );
+    if (untagged.length > 0) {
+      sections.push({ label: "Untagged", items: untagged });
+    }
+    return sections;
+  }
+
   function renderList() {
     const hasQuery = Boolean(state.query.trim());
     const sectionsToRender = [];
@@ -591,15 +816,22 @@
       const filteredEntries = TabStore.filterEntries(
         state.entries,
         state.query,
-        state.containersById
+        state.containersById,
+        state.activeTagFilter
       );
-      const entrySections = groupItemsByWindow(filteredEntries, (entry) => {
-        const liveTab =
-          typeof entry.tabId === "number" ? state.openTabsById.get(entry.tabId) : null;
-        return liveTab ? liveTab.windowId : null;
-      });
+      const entrySections =
+        state.settings.groupBy === "tag"
+          ? groupEntriesByTag(filteredEntries)
+          : groupItemsByWindow(filteredEntries, (entry) => {
+              const liveTab =
+                typeof entry.tabId === "number"
+                  ? state.openTabsById.get(entry.tabId)
+                  : null;
+              return liveTab ? liveTab.windowId : null;
+            });
 
-      const canDrag = !hasQuery && !state.settings.groupByWindow;
+      const canDrag =
+        !hasQuery && !state.activeTagFilter && state.settings.groupBy === "none";
       for (const sec of entrySections) {
         if (sec.items.length === 0) continue;
         sectionsToRender.push({
@@ -661,8 +893,14 @@
     state.visibleItems = [];
     for (const sec of sectionsToRender) {
       for (const item of sec.items) {
+        const key =
+          sec.kind === "entry"
+            ? state.settings.groupBy === "tag" && sec.label
+              ? `entry:${item.id}:${sec.label}`
+              : `entry:${item.id}`
+            : `tab:${item.id}`;
         state.visibleItems.push({
-          key: sec.kind === "entry" ? `entry:${item.id}` : `tab:${item.id}`,
+          key,
           kind: sec.kind,
           id: item.id
         });
@@ -712,9 +950,13 @@
         els.tabListContainer.appendChild(header);
       }
       for (const item of sec.items) {
+        const rowKey =
+          sec.kind === "entry" && state.settings.groupBy === "tag" && sec.label
+            ? `entry:${item.id}:${sec.label}`
+            : undefined;
         const row =
           sec.kind === "entry"
-            ? createEntryRow(item, sec.canDrag)
+            ? createEntryRow(item, sec.canDrag, rowKey)
             : createOpenTabRow(item);
         els.tabListContainer.appendChild(row);
       }
@@ -724,6 +966,7 @@
   function render() {
     renderHeaderAndSettings();
     renderCurrentTabBar();
+    renderTagFilterBar();
     renderList();
   }
 
@@ -845,7 +1088,7 @@
 
   async function saveSettingsChange() {
     const nextSettings = {
-      groupByWindow: els.optGroupByWindow.checked,
+      groupBy: els.optGroupBy.value,
       autoRemoveClosed: els.optAutoRemoveClosed.checked
     };
     const res = await browser.runtime.sendMessage({
@@ -858,7 +1101,7 @@
     }
   }
 
-  els.optGroupByWindow.addEventListener("change", saveSettingsChange);
+  els.optGroupBy.addEventListener("change", saveSettingsChange);
   els.optAutoRemoveClosed.addEventListener("change", saveSettingsChange);
 
   els.clearClosedBtn.addEventListener("click", async () => {
@@ -870,7 +1113,7 @@
   });
 
   document.addEventListener("keydown", (e) => {
-    if (state.editingEntryId) return;
+    if (state.editingEntryId || state.tagEditingEntryId) return;
 
     if (e.key === "ArrowDown") {
       e.preventDefault();
